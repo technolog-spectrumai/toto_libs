@@ -1,0 +1,82 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en" x-data="{ darkMode: localStorage.getItem('darkMode') === 'true' }">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ config.site_name }}{% endblock %}</title>
+
+  <!-- Google Fonts -->
+  <link href="{{ font.cdn_link }}" rel="stylesheet" />
+
+  <!-- Tailwind & Alpine -->
+  <script src="{% static 'oya/tailwind.js' %}"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+        integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <!-- Tailwind Config -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['{{ font.name }}', '{{ font.style_family|default:"sans-serif" }}'],
+          },
+          colors: {{ theme.theme.colors|safe }}
+        }
+      }
+    };
+  </script>
+
+
+  <style>
+    body {
+      font-family: '{{ font.name }}', {{ font.style_family|default:"sans-serif" }};
+    }
+  </style>
+  <style>
+  :root {
+    --primary-bg-light: #f8f9fa;
+    --primary-bg-dark: #0a0c0e;
+    --text-main-light: #0f1113;
+    --text-main-dark: #d6dce1;
+    --accent-1: #7aa2ff;
+    --accent-2: #3a4c5c;
+  }
+</style>
+
+<script src="https://unpkg.com/htmx.org@1.9.2"></script>
+  {% block start_script %}{% endblock %}
+</head>
+<body
+  :class="darkMode ? 'bg-primary-bg-dark text-text-main-dark' : 'bg-primary-bg-light text-text-main-light'"
+  class="transition-colors duration-300 min-h-screen flex flex-col">
+
+  <div class="header">
+      {% include "oya/header.html" with site=platform header=header %}
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-grow">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer -->
+  <footer
+        :class="darkMode
+      ? `bg-footer-bg-dark text-footer-text-dark {{ platform.theme.footer.dark }}`
+      : `bg-footer-bg-light text-footer-text-light {{ platform.theme.footer.light }}`"
+    class="py-4 mt-8 text-center shadow-lg">
+    <p>&copy; {{ platform.author }}. All rights reserved.</p>
+  </footer>
+
+  {% block end_script %}{% endblock %}
+<script>
+  document.body.addEventListener('htmx:configRequest', (event) => {
+    event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}';
+  });
+</script>
+</body>
+</html>
