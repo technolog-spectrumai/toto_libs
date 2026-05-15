@@ -16,13 +16,6 @@ class MemoDeckLatexExportForm(forms.Form):
         label="File name",
         help_text="Example: onboarding-deck.tex. The name is normalized into a Vault key.",
     )
-    theme = forms.CharField(
-        max_length=100,
-        initial="Madrid",
-        required=True,
-        label="Beamer theme",
-        help_text="Example: Madrid renders as \\usetheme{Madrid}.",
-    )
     make_public = forms.BooleanField(
         required=False,
         initial=False,
