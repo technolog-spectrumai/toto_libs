@@ -144,11 +144,18 @@
                 {% endif %}
               </td>
               <td class="px-4 py-3 text-right">
-                <a href="{% url 'vault:public_list' %}?bucket={{ bucket.slug }}"
-                   :class="darkMode ? 'text-accent-dark' : 'text-accent-light'"
-                   class="text-xs hover:underline underline-offset-2 font-semibold">
-                  {% trans "Browse" %} <i class="fa-solid fa-arrow-right text-xs"></i>
-                </a>
+                <div class="flex items-center justify-end gap-3">
+                  <a href="{% url 'vault:bucket_metrics' bucket.slug %}"
+                     :class="darkMode ? 'text-accent-dark' : 'text-accent-light'"
+                     class="text-xs hover:underline underline-offset-2 font-semibold">
+                    <i class="fa-solid fa-chart-column"></i>
+                  </a>
+                  <a href="{% url 'vault:public_list' %}?bucket={{ bucket.slug }}"
+                     :class="darkMode ? 'text-accent-dark' : 'text-accent-light'"
+                     class="text-xs hover:underline underline-offset-2 font-semibold">
+                    {% trans "Browse" %} <i class="fa-solid fa-arrow-right text-xs"></i>
+                  </a>
+                </div>
               </td>
             </tr>
             {% empty %}
