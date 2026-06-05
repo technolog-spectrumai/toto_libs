@@ -1,0 +1,221 @@
+{% extends "oya/base.html" %}
+{% load static %}
+{% load i18n %}
+
+{% block title %}{{ vault_file.title }} – {{ directory_name }}{% endblock %}
+
+{% block start_script %}
+<script src="{% static 'vendor/ace/ace.js' %}"></script>
+<script src="{% static 'vendor/ace/mode-svg.min.js' %}"></script>
+<script src="{% static 'vendor/ace/theme-twilight.min.js' %}"></script>
+<script src="{% static 'vendor/ace/theme-textmate.min.js' %}"></script>
+<script src="{% static 'oya/diff_match_patch.js' %}"></script>
+<link rel="stylesheet" href="{% static 'vendor/fontawesome/6.7.2/css/all.min.css' %}">
+<script>const darkMode = localStorage.getItem("darkMode") === "true";</script>
+{% endblock %}
+
+{% block content %}
+<div
+  x-data="{
+    view: 'preview',
+    svgSource: `{{ content|escapejs }}`,
+    switchTo(v) {
+      if (v === 'preview') this.svgSource = window.SvgEditor ? window.SvgEditor.getValue() : this.svgSource;
+      this.view = v;
+    }
+  }"
+  :class="darkMode ? 'bg-primary-bg-dark text-text-main-dark' : 'bg-primary-bg-light text-text-main-light'"
+  class="flex flex-col min-h-screen px-4 pt-6 pb-10 transition-colors duration-300">
+
+  <div class="max-w-7xl w-full mx-auto flex flex-col gap-3 flex-1">
+
+    <!-- ── Breadcrumb ──────────────────────────────────────── -->
+    <nav class="flex items-center gap-2 text-xs opacity-60 select-none">
+      <a href="{% url 'vault:public_list' %}" class="hover:opacity-90 underline underline-offset-2">{% trans "Vault" %}</a>
+      <i class="fa-solid fa-chevron-right text-[9px]"></i>
+      <span class="opacity-70">{{ directory_name }}</span>
+      <i class="fa-solid fa-chevron-right text-[9px]"></i>
+      <span class="font-semibold opacity-100">{{ vault_file.title }}</span>
+    </nav>
+
+    <!-- ── Toolbar ─────────────────────────────────────────── -->
+    <div class="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 shadow-sm"
+         :class="darkMode ? 'border-accent-1 bg-bubble-bg-dark' : 'border-accent-2 bg-bubble-bg-light'">
+
+      <!-- Left: file label -->
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <i class="fa-regular fa-image opacity-50 shrink-0"></i>
+        <span class="font-mono text-sm font-semibold truncate">{{ vault_file.title }}</span>
+        <span class="shrink-0 rounded border border-current/15 px-1.5 py-px text-[10px] uppercase tracking-wide opacity-50">svg</span>
+      </div>
+
+      <!-- Centre: Preview / Code switch (same style as sketch Canvas/SVG) -->
+      <div class="inline-flex rounded-lg overflow-hidden border text-xs font-semibold shrink-0"
+           :class="darkMode ? 'border-accent-1' : 'border-accent-2'">
+        <button
+          type="button"
+          @click="switchTo('preview')"
+          :class="view === 'preview'
+            ? (darkMode ? 'bg-accent-dark text-primary-bg-dark' : 'bg-accent-light text-primary-bg-light')
+            : (darkMode ? 'bg-transparent text-text-main-dark hover:opacity-70' : 'bg-transparent text-text-main-light hover:opacity-70')"
+          class="px-3 py-1.5 transition">
+          <i class="fa-regular fa-image mr-1"></i>{% trans "Preview" %}
+        </button>
+        <button
+          type="button"
+          @click="switchTo('code')"
+          :class="[
+            view === 'code'
+              ? (darkMode ? 'bg-accent-dark text-primary-bg-dark' : 'bg-accent-light text-primary-bg-light')
+              : (darkMode ? 'bg-transparent text-text-main-dark hover:opacity-70' : 'bg-transparent text-text-main-light hover:opacity-70'),
+            'border-l',
+            darkMode ? 'border-accent-1' : 'border-accent-2'
+          ]"
+          class="px-3 py-1.5 transition">
+          <i class="fa-solid fa-code mr-1"></i>{% trans "Code" %}
+        </button>
+      </div>
+
+      <div class="h-5 w-px opacity-20 bg-current hidden sm:block"></div>
+
+      <!-- Right: action buttons -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button id="save-file" title="{% trans 'Save' %}"
+          :class="darkMode ? 'bg-success-dark text-primary-bg-dark' : 'bg-success-light text-primary-bg-light'"
+          class="toolbar-btn-primary">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span class="hidden sm:inline">{% trans "Save" %}</span>
+        </button>
+
+        <div class="h-5 w-px opacity-20 bg-current"></div>
+
+        <button id="delete-file" title="{% trans 'Delete file' %}"
+          :class="darkMode ? 'bg-warn-dark text-primary-bg-dark' : 'bg-warn-light text-primary-bg-light'"
+          class="toolbar-btn-primary">
+          <i class="fa-solid fa-trash"></i>
+          <span class="hidden sm:inline">{% trans "Delete" %}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Main area ──────────────────────────────────────── -->
+    <div class="flex-1 relative rounded-xl border overflow-hidden"
+         :class="darkMode ? 'border-accent-1' : 'border-accent-2'"
+         style="height: calc(100vh - 11rem);">
+
+      <!-- Preview panel -->
+      <div x-show="view === 'preview'"
+           class="w-full h-full overflow-auto flex items-center justify-center p-6"
+           :class="darkMode ? 'bg-bubble-bg-dark' : 'bg-bubble-bg-light'">
+        <div x-html="svgSource"
+             class="[&>svg]:max-w-full [&>svg]:max-h-full [&>svg]:block"></div>
+      </div>
+
+      <!-- Code panel -->
+      <div x-show="view === 'code'" class="w-full h-full">
+        <div id="svg-ace-editor" class="w-full h-full"></div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Delete confirmation modal ─────────────────────────────── -->
+<div id="delete-modal"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
+  <div class="w-full max-w-sm rounded-2xl border shadow-2xl p-6"
+       :class="darkMode ? 'border-accent-1 bg-bubble-bg-dark text-text-main-dark' : 'border-accent-2 bg-bubble-bg-light text-text-main-light'">
+    <h2 class="text-lg font-bold mb-2 flex items-center gap-2">
+      <i class="fa-solid fa-trash opacity-60"></i>{% trans "Delete file?" %}
+    </h2>
+    <p class="text-sm opacity-70 mb-5">
+      {% trans "This will permanently delete" %} <span class="font-mono font-semibold">{{ vault_file.title }}</span>.
+      {% trans "This cannot be undone." %}
+    </p>
+    <div class="flex justify-end gap-2">
+      <button id="delete-cancel"
+              class="rounded-lg border border-current/20 px-4 py-1.5 text-sm font-semibold transition hover:opacity-75">
+        {% trans "Cancel" %}
+      </button>
+      <button id="delete-confirm"
+              :class="darkMode ? 'bg-warn-dark text-primary-bg-dark' : 'bg-warn-light text-primary-bg-light'"
+              class="rounded-lg px-4 py-1.5 text-sm font-semibold transition hover:opacity-85">
+        <i class="fa-solid fa-trash mr-1"></i>{% trans "Delete" %}
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+.toolbar-btn-primary {
+  display: inline-flex; align-items: center; gap: 0.375rem;
+  padding: 0.25rem 0.625rem; border-radius: 0.5rem;
+  font-size: 0.8rem; font-weight: 600; transition: opacity 0.15s;
+}
+.toolbar-btn-primary:hover { opacity: 0.85; }
+</style>
+{% endblock %}
+
+{% block end_script %}
+<script>
+// ── ACE editor setup ─────────────────────────────────────────
+const aceEditor = ace.edit("svg-ace-editor");
+aceEditor.setTheme(darkMode ? "ace/theme/twilight" : "ace/theme/textmate");
+aceEditor.session.setMode("ace/mode/svg");
+aceEditor.setValue(`{{ content|escapejs }}`, -1);
+aceEditor.setOptions({ fontSize: "14px", showPrintMargin: false, wrap: false });
+window.SvgEditor = aceEditor;
+
+// ── Save ─────────────────────────────────────────────────────
+const SAVE_URL   = "{{ save_url }}";
+const DELETE_URL = "{{ delete_url }}";
+
+async function saveFile() {
+  const btn = document.getElementById("save-file");
+  const formData = new FormData();
+  formData.append("content", aceEditor.getValue());
+  btn.style.opacity = "0.5";
+  try {
+    const res = await fetch(SAVE_URL, {
+      method: "POST", body: formData,
+      headers: { "X-CSRFToken": "{{ csrf_token }}" },
+      credentials: "same-origin",
+    });
+    const data = await res.json();
+    if (data.status !== "ok") alert(data.error || "Failed to save.");
+  } catch (err) {
+    alert("Save failed: " + err);
+  } finally {
+    btn.style.opacity = "1";
+  }
+}
+document.getElementById("save-file").addEventListener("click", saveFile);
+
+// ── Delete ───────────────────────────────────────────────────
+const deleteModal = document.getElementById("delete-modal");
+document.getElementById("delete-file").addEventListener("click", () => deleteModal.classList.replace("hidden", "flex"));
+document.getElementById("delete-cancel").addEventListener("click", () => deleteModal.classList.replace("flex", "hidden"));
+deleteModal.addEventListener("click", e => { if (e.target === deleteModal) deleteModal.classList.replace("flex", "hidden"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") deleteModal.classList.replace("flex", "hidden"); });
+
+document.getElementById("delete-confirm").addEventListener("click", async () => {
+  const btn = document.getElementById("delete-confirm");
+  btn.disabled = true; btn.style.opacity = "0.5";
+  try {
+    const res = await fetch(DELETE_URL, {
+      method: "POST",
+      headers: { "X-CSRFToken": "{{ csrf_token }}" },
+      credentials: "same-origin",
+    });
+    const data = await res.json();
+    if (data.status === "ok") window.location.href = data.redirect || "/vault/";
+    else { alert(data.error || "Delete failed."); btn.disabled = false; btn.style.opacity = "1"; }
+  } catch (err) {
+    alert("Delete failed: " + err); btn.disabled = false; btn.style.opacity = "1";
+  }
+});
+</script>
+{% endblock %}
+
+{% block floating_widgets %}{% endblock %}
