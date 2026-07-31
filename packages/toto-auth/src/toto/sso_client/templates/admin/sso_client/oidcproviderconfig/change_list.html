@@ -1,8 +1,9 @@
 {% extends "admin/change_list.html" %}
 {% load i18n %}
+
 {% block object-tools-items %}
-  <li>
-    <a href="{{ import_bundle_url }}" class="button">{% trans "Import Connection Bundle" %}</a>
-  </li>
+  {% if join_url %}
+    <li><a href="{{ join_url }}" class="addlink">{% trans "Join a platform" %}</a></li>
+  {% endif %}
   {{ block.super }}
 {% endblock %}
