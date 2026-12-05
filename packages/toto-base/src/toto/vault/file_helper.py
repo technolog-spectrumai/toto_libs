@@ -1,120 +1,85 @@
-# file_helper.py
-import random
+"""Bucket-scoped access to VaultFile rows.
+
+``FileHelper(bucket_name)`` binds to one bucket and its owner; every lookup
+below is filtered by both, so a key is only unique within that pair.
+"""
+import secrets
 import string
+
 from django.utils.text import slugify
-from vault.models import VaultFile, Bucket
+
+from vault.models import Bucket, VaultFile
+
+_SUFFIX_ALPHABET = string.ascii_lowercase
+_SUFFIX_LENGTH = 3
 
 
 class FileHelper:
-    """
-    Unified file manager for VaultFile.
-    Handles:
-      - bucket resolution
-      - CRUD operations
-      - unique key generation
-      - short hashing
-      - saving files
-    """
+    """Create, read, update and delete files in a single vault bucket."""
 
     def __init__(self, bucket_name: str):
         self.bucket = self._resolve_bucket(bucket_name)
         self.owner = self.bucket.owner
 
-    # ---------------------------------------------------------
-    # Bucket + existence helpers
-    # ---------------------------------------------------------
-
-    def _resolve_bucket(self, bucket_name: str) -> Bucket:
-        try:
-            return Bucket.objects.get(name=bucket_name)
-        except Bucket.DoesNotExist:
+    @staticmethod
+    def _resolve_bucket(bucket_name: str) -> Bucket:
+        bucket = Bucket.objects.filter(name=bucket_name).first()
+        if bucket is None:
             raise Bucket.DoesNotExist(f"Bucket '{bucket_name}' does not exist")
+        return bucket
 
-    def file_exists(self, key: str) -> bool:
-        return VaultFile.objects.filter(
-            key=key,
-            owner=self.owner,
-            bucket=self.bucket
-        ).exists()
+    def _scoped(self):
+        """All files of this helper's owner in this helper's bucket."""
+        return VaultFile.objects.filter(owner=self.owner, bucket=self.bucket)
 
-    # ---------------------------------------------------------
-    # Key generation
-    # ---------------------------------------------------------
+    # -- keys ---------------------------------------------------------------
 
     @staticmethod
-    def _short_hash(length=3):
-        return ''.join(random.choices(string.ascii_lowercase, k=length))
+    def _short_hash(length: int = _SUFFIX_LENGTH) -> str:
+        return "".join(secrets.choice(_SUFFIX_ALPHABET) for _ in range(length))
+
+    def file_exists(self, key: str) -> bool:
+        return self._scoped().filter(key=key).exists()
 
     def generate_unique_key(self, uploaded_file) -> str:
-        base_name = uploaded_file.name
-        base_key = slugify(base_name)
+        """``<slug of the file name>-<3 random letters>``, retried until free."""
+        stem = slugify(uploaded_file.name)
+        while True:
+            candidate = f"{stem}-{self._short_hash()}"
+            if not self.file_exists(candidate):
+                return candidate
 
-        key = f"{base_key}-{self._short_hash()}"
-
-        while self.file_exists(key):
-            key = f"{base_key}-{self._short_hash()}"
-
-        return key
-
-    # ---------------------------------------------------------
-    # Create (upload)
-    # ---------------------------------------------------------
+    # -- CRUD ---------------------------------------------------------------
 
     def save_file(self, uploaded_file):
-        """
-        Generate a unique key and save the file.
-        Returns the VaultFile instance.
-        """
-        key = self.generate_unique_key(uploaded_file)
-
-        file = VaultFile.objects.create(
+        """Store ``uploaded_file`` under a fresh key and return the VaultFile."""
+        return VaultFile.objects.create(
             owner=self.owner,
-            title=uploaded_file.name,
-            key=key,
-            file=uploaded_file,
             bucket=self.bucket,
+            key=self.generate_unique_key(uploaded_file),
+            title=uploaded_file.name,
+            file=uploaded_file,
         )
-
-        return file
-
-    # ---------------------------------------------------------
-    # Read
-    # ---------------------------------------------------------
 
     def get_file(self, key: str):
-        return VaultFile.objects.filter(
-            key=key,
-            owner=self.owner,
-            bucket=self.bucket
-        ).first()
+        return self._scoped().filter(key=key).first()
 
     def list_files(self):
-        return VaultFile.objects.filter(
-            owner=self.owner,
-            bucket=self.bucket
-        )
-
-    # ---------------------------------------------------------
-    # Update
-    # ---------------------------------------------------------
+        return self._scoped()
 
     def update_file(self, key: str, new_file_content):
-        file = self.get_file(key)
-        if not file:
+        """Replace the stored content; ``None`` when the key is unknown."""
+        vault_file = self.get_file(key)
+        if vault_file is None:
             return None
+        vault_file.file = new_file_content
+        vault_file.save()
+        return vault_file
 
-        file.file = new_file_content
-        file.save()
-        return file
-
-    # ---------------------------------------------------------
-    # Delete
-    # ---------------------------------------------------------
-
-    def delete_file(self, key: str):
-        file = self.get_file(key)
-        if not file:
+    def delete_file(self, key: str) -> bool:
+        """Delete the file; ``False`` when the key is unknown."""
+        vault_file = self.get_file(key)
+        if vault_file is None:
             return False
-
-        file.delete()
+        vault_file.delete()
         return True

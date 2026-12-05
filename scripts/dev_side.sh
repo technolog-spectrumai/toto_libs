@@ -1,50 +1,42 @@
 #!/bin/bash
+# Local side services for development: Redis, a Celery worker and Celery beat.
+# Reads .env when present, logs each service to its own file in the current
+# directory, and stops all three on Ctrl+C.
 
-# Load environment variables from .env if present
 if [ -f .env ]; then
     echo "📦 Loading environment variables from .env"
     export $(grep -v '^#' .env | xargs)
 fi
 
-# Explicitly set REDIS_HOST for local dev
 export REDIS_HOST=localhost
 echo "🌐 REDIS_HOST set to $REDIS_HOST"
 
-# Enable Redis memory overcommit
+# Redis wants memory overcommit; set it now and keep it after a reboot.
 echo "🔧 Setting vm.overcommit_memory = 1"
 sudo sysctl vm.overcommit_memory=1
 echo "vm.overcommit_memory = 1" | sudo tee -a /etc/sysctl.conf > /dev/null
 
-# Start Redis server
-echo "🔁 Starting Redis..."
-redis-server > redis.log 2>&1 &
-REDIS_PID=$!
+PIDS=()
+start() {  # start <label> <logfile> <command...>
+    local label=$1 log=$2
+    shift 2
+    echo "▶ Starting $label..."
+    "$@" > "$log" 2>&1 &
+    PIDS+=($!)
+    echo "✅ $label PID: $!"
+}
 
-# Start Celery worker
-echo "🧵 Starting Celery worker..."
-celery -A toto worker --loglevel=info > celery_worker.log 2>&1 &
-WORKER_PID=$!
-
-# Start Celery beat
-echo "⏰ Starting Celery beat..."
-celery -A toto beat --loglevel=info > celery_beat.log 2>&1 &
-BEAT_PID=$!
-
-# Show process IDs
-echo "✅ Redis PID: $REDIS_PID"
-echo "✅ Celery Worker PID: $WORKER_PID"
-echo "✅ Celery Beat PID: $BEAT_PID"
-
-# Trap Ctrl+C to clean up
-trap cleanup SIGINT
-
-cleanup() {
+stop_all() {
     echo "🧹 Shutting down..."
-    kill $REDIS_PID $WORKER_PID $BEAT_PID
+    kill "${PIDS[@]}" 2>/dev/null
     wait
     echo "✅ All services stopped."
     exit 0
 }
+trap stop_all SIGINT
 
-# Wait for background processes
+start "Redis" redis.log redis-server
+start "Celery worker" celery_worker.log celery -A toto worker --loglevel=info
+start "Celery beat" celery_beat.log celery -A toto beat --loglevel=info
+
 wait

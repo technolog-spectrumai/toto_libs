@@ -1,13 +1,14 @@
-# toto/templatetags/yaml_filters.py
+"""``{% load yaml_filters %}`` — ``{{ value|yaml_print }}`` renders block YAML."""
 import yaml
 from django import template
 
 register = template.Library()
 
-@register.filter
+
+@register.filter(name="yaml_print")
 def yaml_print(value):
+    """Block-style YAML of ``value``; the value itself if it cannot be dumped."""
     try:
-        y = yaml.dump(value, default_flow_style=False, allow_unicode=True)
-        return y
-    except Exception as e:
+        return yaml.dump(value, allow_unicode=True, default_flow_style=False)
+    except Exception:
         return value

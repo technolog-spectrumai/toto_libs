@@ -1,10 +1,17 @@
-from dataclasses import dataclass
-from typing import List, Tuple, Dict, Any
+"""Run one operation over many objects and report each outcome separately.
+
+A failure on one object never stops the others: ``BatchAction.run`` collects
+results and exceptions side by side, and ``display_messages`` turns them into
+Django admin messages (one per failure, then the totals).
+"""
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Iterable, List, Tuple
+
 
 @dataclass
 class BatchActionResult:
-    success: List[Any]
-    failed: List[Tuple[Any, Exception]]
+    success: List[Any] = field(default_factory=list)
+    failed: List[Tuple[Any, Exception]] = field(default_factory=list)
 
     @property
     def success_count(self) -> int:
@@ -16,49 +23,45 @@ class BatchActionResult:
 
     @property
     def success_titles(self) -> List[str]:
-        return [str(obj) for obj in self.success]
+        return list(map(str, self.success))
 
     @property
     def failed_titles(self) -> List[str]:
-        return [str(obj) for obj, _ in self.failed]
+        return [str(item) for item, _error in self.failed]
 
     @property
     def errors(self) -> Dict[str, str]:
-        return {str(obj): str(err) for obj, err in self.failed}
+        return dict((str(item), str(error)) for item, error in self.failed)
 
 
 class BatchAction:
-    def __init__(self, queryset):
+    def __init__(self, queryset: Iterable[Any]):
         self.queryset = queryset
 
-    def run(self, operation) -> BatchActionResult:
-        success = []
-        failed = []
-
-        for obj in self.queryset:
+    def run(self, operation: Callable[[Any], Any]) -> BatchActionResult:
+        outcome = BatchActionResult()
+        for item in self.queryset:
             try:
-                result = operation(obj)
-                success.append(result)
-            except Exception as e:
-                failed.append((obj, e))
-
-        return BatchActionResult(success=success, failed=failed)
+                value = operation(item)
+            except Exception as error:  # each item stands or falls alone
+                outcome.failed.append((item, error))
+            else:
+                outcome.success.append(value)
+        return outcome
 
     @staticmethod
-    def display_messages(result: BatchActionResult, message_user, request, verb: str = "processed"):
+    def display_messages(result: BatchActionResult, message_user, request,
+                         verb: str = "processed") -> None:
+        """Send one error per failure, then an info total and a warning total."""
+        def say(text: str, level: str) -> None:
+            message_user(request, text, level=level)
+
         for title, error in result.errors.items():
-            message_user(request, f"❌ Failed to {verb} '{title}': {error}", level='error')
+            say(f"❌ Failed to {verb} '{title}': {error}", "error")
 
         if result.success_count:
-            message_user(
-                request,
-                f"✅ {verb.capitalize()} {result.success_count} item(s): {', '.join(result.success_titles)}",
-                level='info'
-            )
+            names = ", ".join(result.success_titles)
+            say(f"✅ {verb.capitalize()} {result.success_count} item(s): {names}", "info")
 
         if result.failed_count:
-            message_user(
-                request,
-                f"⚠️ {result.failed_count} item(s) failed to {verb}.",
-                level='warning'
-            )
+            say(f"⚠️ {result.failed_count} item(s) failed to {verb}.", "warning")
